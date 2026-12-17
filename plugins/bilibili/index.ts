@@ -385,6 +385,18 @@ async function getArtistWorks(artistItem, page, type) {
   };
 }
 
+/** 仅从接口实际返回的地址中选源，优先使用可连续读取的 UPOS 备用 CDN。 */
+function getStreamUrl(stream) {
+  if (!stream) {
+    return undefined;
+  }
+  const urls = [
+    stream.baseUrl ?? stream.base_url ?? stream.url,
+    ...(stream.backupUrl ?? stream.backup_url ?? []),
+  ].filter((url) => typeof url === "string" && /^https?:\/\//i.test(url));
+  return urls.find((url) => /^https?:\/\/upos-[^/]+\.bilivideo\.(com|cn)(?=[:/])/i.test(url)) ?? urls[0];
+}
+
 /** 获取音源 */
 async function getMediaSource(
   musicItem: IMusic.IMusicItem,
@@ -444,9 +456,9 @@ async function getMediaSource(
     audios.sort((a, b) => a.bandwidth - b.bandwidth);
     const qualityIndex = {low: 0, standard: 1, high: 2, super: 3}[quality] ?? 1;
     const audio = audios[Math.min(qualityIndex, audios.length - 1)];
-    url = audio?.baseUrl ?? audio?.base_url;
+    url = getStreamUrl(audio);
   } else if (data.durl?.length) {
-    url = data.durl[0].url;
+    url = getStreamUrl(data.durl[0]);
   }
 
   if (!url) {
@@ -457,10 +469,14 @@ async function getMediaSource(
     "user-agent": userAgent,
     accept: "*/*",
     referer,
+    // 部分 CDN 拒绝不带 Range 的首次读取；不能固定为仅取前 1024 字节。
+    // Media3 在 seek / 分块读取时会追加实际区间，由 CDN 按实际区间响应。
+    Range: "bytes=0-",
   };
   return {
     url: url,
     headers: _headers,
+    maxAge: 0,
   };
 }
 
@@ -693,9 +709,9 @@ async function getMusicComments(musicItem) {
 module.exports = {
   platform: "bilibili",
   appVersion: ">=0.0",
-  version: "0.3.0",
+  version: "0.3.1",
   author: "Chx999 / 猫头猫",
-  cacheControl: "no-cache",
+  cacheControl: "no-store",
   srcUrl:
     "https://raw.githubusercontent.com/Chx999/MusicFreePlugins/master/dist/bilibili/index.js",
   primaryKey: ["id", "aid", "bvid", "cid"],

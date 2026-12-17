@@ -324,9 +324,21 @@ async function getArtistWorks(artistItem, page, type) {
         data: albums,
     };
 }
+/** 仅从接口实际返回的地址中选源，优先使用可连续读取的 UPOS 备用 CDN。 */
+function getStreamUrl(stream) {
+    var _a, _b, _c, _d, _e;
+    if (!stream) {
+        return undefined;
+    }
+    const urls = [
+        (_b = (_a = stream.baseUrl) !== null && _a !== void 0 ? _a : stream.base_url) !== null && _b !== void 0 ? _b : stream.url,
+        ...((_d = (_c = stream.backupUrl) !== null && _c !== void 0 ? _c : stream.backup_url) !== null && _d !== void 0 ? _d : []),
+    ].filter((url) => typeof url === "string" && /^https?:\/\//i.test(url));
+    return (_e = urls.find((url) => /^https?:\/\/upos-[^/]+\.bilivideo\.(com|cn)(?=[:/])/i.test(url))) !== null && _e !== void 0 ? _e : urls[0];
+}
 /** 获取音源 */
 async function getMediaSource(musicItem, quality) {
-    var _a, _b, _c, _d, _e, _f, _g;
+    var _a, _b, _c, _d, _e, _f;
     let cid = musicItem.cid;
     if (!cid) {
         cid = (await getCid(musicItem.bvid, musicItem.aid)).data.cid;
@@ -365,10 +377,10 @@ async function getMediaSource(musicItem, quality) {
         audios.sort((a, b) => a.bandwidth - b.bandwidth);
         const qualityIndex = (_e = { low: 0, standard: 1, high: 2, super: 3 }[quality]) !== null && _e !== void 0 ? _e : 1;
         const audio = audios[Math.min(qualityIndex, audios.length - 1)];
-        url = (_f = audio === null || audio === void 0 ? void 0 : audio.baseUrl) !== null && _f !== void 0 ? _f : audio === null || audio === void 0 ? void 0 : audio.base_url;
+        url = getStreamUrl(audio);
     }
-    else if ((_g = data.durl) === null || _g === void 0 ? void 0 : _g.length) {
-        url = data.durl[0].url;
+    else if ((_f = data.durl) === null || _f === void 0 ? void 0 : _f.length) {
+        url = getStreamUrl(data.durl[0]);
     }
     if (!url) {
         throw new Error("获取音源失败：该视频没有当前账号可用的音频流");
@@ -377,10 +389,14 @@ async function getMediaSource(musicItem, quality) {
         "user-agent": userAgent,
         accept: "*/*",
         referer,
+        // 部分 CDN 拒绝不带 Range 的首次读取；不能固定为仅取前 1024 字节。
+        // Media3 在 seek / 分块读取时会追加实际区间，由 CDN 按实际区间响应。
+        Range: "bytes=0-",
     };
     return {
         url: url,
         headers: _headers,
+        maxAge: 0,
     };
 }
 async function getTopLists() {
@@ -583,9 +599,9 @@ async function getMusicComments(musicItem) {
 module.exports = {
     platform: "bilibili",
     appVersion: ">=0.0",
-    version: "0.3.0",
+    version: "0.3.1",
     author: "Chx999 / 猫头猫",
-    cacheControl: "no-cache",
+    cacheControl: "no-store",
     srcUrl: "https://raw.githubusercontent.com/Chx999/MusicFreePlugins/master/dist/bilibili/index.js",
     primaryKey: ["id", "aid", "bvid", "cid"],
     hints: {
